@@ -1,0 +1,9 @@
+{
+  "name": "chess4kid",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Game học và chơi cờ vua cho trẻ em",
+  "scripts": {
+    "test": "node tests/perft.test.js && node tests/lessons.test.js"
+  }
+}
