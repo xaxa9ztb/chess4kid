@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Cờ Vua Nhí – Học và chơi cờ vua</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="btn-home" title="Về trang chính" aria-label="Về trang chính">🏠</button>
+    <h1 class="brand">Cờ Vua Nhí</h1>
+    <div class="topbar-right">
+      <span class="star-count" id="total-stars" title="Tổng số sao">⭐ 0</span>
+      <button class="icon-btn" id="btn-sound" title="Bật/tắt âm thanh" aria-label="Bật/tắt âm thanh">🔊</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Trang chính -->
+    <section class="screen active" id="screen-home">
+      <div class="mascot-row">
+        <div class="mascot" aria-hidden="true">🦉</div>
+        <div class="bubble">Xin chào! Mình là <b>Cú Bông</b>. Cùng mình học chơi cờ vua nhé!</div>
+      </div>
+      <div class="menu">
+        <button class="big-btn green" data-go="lessons"><span class="emoji">📚</span>Học cờ</button>
+        <button class="big-btn orange" data-go="play-setup"><span class="emoji">🎮</span>Chơi với máy</button>
+        <button class="big-btn blue" data-go="friend"><span class="emoji">👫</span>Chơi với bạn</button>
+      </div>
+    </section>
+
+    <!-- Danh sách bài học -->
+    <section class="screen" id="screen-lessons">
+      <h2 class="screen-title">Chọn bài học</h2>
+      <div class="lesson-grid" id="lesson-grid"></div>
+    </section>
+
+    <!-- Giới thiệu bài học -->
+    <section class="screen" id="screen-intro">
+      <div class="intro-card">
+        <div class="intro-icon" id="intro-icon"></div>
+        <h2 id="intro-title"></h2>
+        <div id="intro-text"></div>
+        <div class="row">
+          <button class="pill-btn" id="btn-intro-speak">🔊 Nghe đọc</button>
+          <button class="pill-btn primary" id="btn-intro-start">Bắt đầu ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Màn chơi bài học -->
+    <section class="screen" id="screen-puzzle">
+      <div class="game-layout">
+        <div class="board-wrap"><div class="board" id="puzzle-board"></div></div>
+        <aside class="side">
+          <div class="level-info" id="puzzle-level"></div>
+          <div class="mascot-row small">
+            <div class="mascot" aria-hidden="true">🦉</div>
+            <div class="bubble" id="puzzle-text"></div>
+          </div>
+          <div class="progress" id="puzzle-progress"></div>
+          <div class="row">
+            <button class="pill-btn" id="btn-puzzle-speak">🔊 Nghe</button>
+            <button class="pill-btn" id="btn-puzzle-reset">🔄 Làm lại</button>
+          </div>
+          <div class="row">
+            <button class="pill-btn" id="btn-puzzle-back">📚 Bài học</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Cài đặt ván chơi với máy -->
+    <section class="screen" id="screen-play-setup">
+      <h2 class="screen-title">Chơi với máy</h2>
+      <div class="setup-card">
+        <h3>Em muốn cầm quân nào?</h3>
+        <div class="choice" data-name="color">
+          <button class="choice-btn selected" data-value="w"><span class="piece-preview w">♚</span>Trắng<br><small>(đi trước)</small></button>
+          <button class="choice-btn" data-value="b"><span class="piece-preview b">♚</span>Đen</button>
+        </div>
+        <h3>Máy chơi giỏi cỡ nào?</h3>
+        <div class="choice" data-name="level">
+          <button class="choice-btn selected" data-value="1">🐣<br>Dễ</button>
+          <button class="choice-btn" data-value="2">🐥<br>Vừa</button>
+          <button class="choice-btn" data-value="3">🦅<br>Khó</button>
+        </div>
+        <button class="big-btn orange" id="btn-play-start"><span class="emoji">▶</span>Bắt đầu</button>
+      </div>
+    </section>
+
+    <!-- Ván cờ -->
+    <section class="screen" id="screen-play">
+      <div class="game-layout">
+        <div class="board-wrap">
+          <div class="captured" id="captured-top"></div>
+          <div class="board" id="play-board"></div>
+          <div class="captured" id="captured-bottom"></div>
+        </div>
+        <aside class="side">
+          <div class="level-info" id="play-title"></div>
+          <div class="mascot-row small">
+            <div class="mascot" aria-hidden="true">🦉</div>
+            <div class="bubble" id="play-status"></div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="chk-hints" checked> Hiện nước đi gợi ý</label>
+          <div class="row">
+            <button class="pill-btn" id="btn-undo">↩️ Đi lại</button>
+            <button class="pill-btn" id="btn-hint">💡 Gợi ý</button>
+          </div>
+          <div class="row">
+            <button class="pill-btn" id="btn-flip">🔃 Xoay bàn</button>
+            <button class="pill-btn primary" id="btn-new">🆕 Ván mới</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Hộp thông báo -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-emoji" id="modal-emoji"></div>
+      <h2 id="modal-title"></h2>
+      <div class="modal-stars" id="modal-stars"></div>
+      <p id="modal-text"></p>
+      <div class="row" id="modal-buttons"></div>
+    </div>
+  </div>
+  <div id="confetti"></div>
+
+  <script src="js/chess.js"></script>
+  <script src="js/puzzle.js"></script>
+  <script src="js/lessons.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
