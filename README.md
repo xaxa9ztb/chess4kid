@@ -4,14 +4,20 @@ Game học và chơi cờ vua cho trẻ em, chạy ngay trên trình duyệt (m�
 
 ## Có gì trong game
 
-- **Học cờ**: 11 bài, 27 màn chơi có linh vật Cú Bông hướng dẫn
-  1. Bàn cờ (tên các ô) · 2. Xe · 3. Tượng · 4. Hậu · 5. Vua · 6. Mã · 7. Tốt
-  8. Ăn quân · 9. Chiếu tướng · 10. Chiếu hết · 11. Nước đi đặc biệt (phong cấp, nhập thành, bắt tốt qua đường)
-  - Bấm vào quân để thấy các chấm xanh chỉ ô đi được, ăn hết ngôi sao để qua màn.
-  - Mỗi màn được 1–3 sao tùy số nước đi. Tiến độ được lưu trong trình duyệt.
-  - Nút 🔊 đọc to lời hướng dẫn (dùng giọng tiếng Việt nếu máy có).
-- **Chơi với máy**: chọn cầm Trắng hoặc Đen, 3 mức Dễ / Vừa / Khó, có nút Gợi ý và Đi lại. Thắng máy được thưởng 5 sao.
-- **Chơi với bạn**: hai bạn chơi chung trên một máy.
+- **Giáo sư Cú**: nhân vật hướng dẫn vẽ bằng SVG (mũ tốt nghiệp, kính tròn, nơ đỏ), biết chớp mắt, vẫy cánh, nói chuyện. Bấm vào thầy để nghe "hu hu" và nhận mẹo.
+- **Học cờ**: 12 bài, 32 màn, chia 4 chặng trên một bản đồ học
+  - Chặng 1 Làm quen: Đội quân cờ, Bàn cờ
+  - Chặng 2 Các quân cờ: Xe, Tượng, Hậu, Vua, Mã, Tốt
+  - Chặng 3 Ra trận: Ăn quân, Chiếu tướng (có màn cứu Vua), Chiếu hết
+  - Chặng 4 Bí kíp cao thủ: phong cấp, nhập thành, bắt tốt qua đường
+  - Lời giới thiệu từng câu ngắn, từng trang một. Học xong bài trước thì mở bài sau (phụ huynh có thể mở khoá tất cả).
+  - Mỗi màn 1–3 sao, mỗi bài một huy hiệu. Học xong cả khoá nhận **Giấy khen** có tên bé, in được.
+- **Tủ quà**: xem huy hiệu đã có, huy hiệu đặc biệt (thắng máy, thắng máy mức Khó, chơi với bạn, tốt nghiệp) và Giấy khen.
+- **Chơi với máy**: chọn Trắng hoặc Đen, 3 mức Dễ / Vừa / Khó, có Gợi ý và Đi lại. Thắng máy được 5 sao.
+- **Chơi với bạn**:
+  - *Ngồi đối diện*: toàn màn hình trên điện thoại/máy tính bảng, nửa trên xoay ngược cho bạn bên kia, quân Đen quay mặt về phía bạn cầm Đen.
+  - *Ngồi cạnh nhau*: cùng nhìn một màn hình.
+- **Âm thanh vui** tự tạo bằng Web Audio (không dùng file âm thanh): tiếng gỗ khi đi quân, "boing" khi ăn quân, leng keng khi nhặt sao, kèn khi nhận huy hiệu, tiếng cú kêu.
 
 Luật cờ đầy đủ: nhập thành, bắt tốt qua đường, phong cấp (tự động thành Hậu), chiếu hết, hòa cờ.
 
@@ -26,6 +32,8 @@ Muốn đưa lên mạng miễn phí: vào **Settings → Pages** của repo, ch
 - `js/chess.js` – luật cờ vua và máy chơi cờ
 - `js/lessons.js` – nội dung các bài học (thêm bài mới ở đây)
 - `js/puzzle.js` – logic một màn chơi trong bài học
+- `js/owl.js` – Giáo sư Cú (SVG)
+- `js/sound.js` – âm thanh Web Audio
 - `js/app.js`, `css/style.css`, `index.html` – giao diện
 
 ## Kiểm tra
