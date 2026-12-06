@@ -9,25 +9,33 @@
       this.level = level;
       this.game = new Chess(level.fen);
       this.stars = new Set(level.stars || []);
-      this.targets = (level.targets || []).slice();
+      this.targets = (level.targets || level.finds || []).slice();
       this.moveCount = 0;
       this.done = false;
       this.failed = false;
     }
 
     get goal() { return this.level.goal; }
+    get isTapGoal() { return this.goal === 'tap' || this.goal === 'find'; }
 
     legalMoves(sq) {
-      if (this.goal === 'tap' || this.done || this.failed) return [];
+      if (this.isTapGoal || this.done || this.failed) return [];
       const p = this.game.get(sq);
       if (!p || p.color !== 'w') return [];
       return this.game.moves({ square: sq });
     }
 
-    /* Mục tiêu "tap": bấm đúng ô được gọi tên */
+    /* Mục tiêu "tap": bấm đúng ô được gọi tên. "find": bấm đúng quân được gọi tên. */
+    matches(name) {
+      const want = this.targets[0];
+      if (this.goal === 'tap') return name === want;
+      const p = this.game.get(sqIndex(name));
+      return !!p && p.type === want.toLowerCase() && p.color === (want === want.toUpperCase() ? 'w' : 'b');
+    }
+
     tap(name) {
-      if (this.goal !== 'tap' || this.done) return null;
-      if (name === this.targets[0]) {
+      if (!this.isTapGoal || this.done) return null;
+      if (this.matches(name)) {
         this.targets.shift();
         if (!this.targets.length) this.done = true;
         return true;
@@ -54,6 +62,7 @@
         case 'stars': this.done = this.stars.size === 0; break;
         case 'capture': this.done = this.blackPiecesLeft() === 0; break;
         case 'check': this.done = res.check; break;
+        case 'escape': this.done = !this.game.inCheck('w'); break;
         case 'mate': this.done = this.game.isCheckmate(); break;
         case 'promote': this.done = !!m.promotion; break;
         case 'castle': this.done = m.flags === 'k' || m.flags === 'q'; break;
