@@ -1,7 +1,7 @@
 /* Giao diện game Cờ Vua Nhí – học cờ cùng Giáo sư Cú */
 (function () {
   'use strict';
-  const { Chess, sqName, bestMove } = window.ChessLib;
+  const { Chess, sqName, sqIndex, bestMove } = window.ChessLib;
   const $ = (id) => document.getElementById(id);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -22,31 +22,92 @@
 
   /* Huy hiệu ngoài bài học */
   const EXTRA_BADGES = [
-    { id: 'graduate', emoji: '🎓', name: 'Tốt nghiệp', from: 'Học xong tất cả bài' },
+    { id: 'graduate', emoji: '🎓', name: 'Tốt nghiệp', from: 'Xong 24 bài, 6 thử thách, thắng máy' },
+    { id: 'streak3', emoji: '🔥', name: 'Chăm chỉ', from: 'Ôn tập 3 ngày liền' },
+    { id: 'streak7', emoji: '🌟', name: 'Siêu chăm chỉ', from: 'Ôn tập 7 ngày liền' },
     { id: 'win1', emoji: '🤖', name: 'Thắng máy', from: 'Thắng máy 1 ván' },
     { id: 'winHard', emoji: '🦅', name: 'Hạ máy Khó', from: 'Thắng máy mức Khó' },
     { id: 'duo', emoji: '🤝', name: 'Bạn cờ thân', from: 'Chơi hết 1 ván với bạn' }
   ];
 
   /* ---------- Lưu tiến độ ---------- */
-  const STORE_KEY = 'chess4kid-progress-v1';
-  let progress = { lessons: {}, wins: 0, sound: true, badges: [], unlockAll: false, name: '', gradDate: '' };
-  try { Object.assign(progress, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* bỏ qua */ }
+  const STORE_KEY = 'chess4kid-progress-v2';
+  let progress = { lessons: {}, chapters: {}, review: {}, streak: { last: '', days: 0 }, daily: '', reviewStars: 0, wins: 0, sound: true, badges: [], unlockAll: false, name: '', gradDate: '' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (saved) Object.assign(progress, saved);
+    else {
+      // giữ lại tên, âm thanh, số ván thắng và huy hiệu đặc biệt từ phiên bản cũ
+      const old = JSON.parse(localStorage.getItem('chess4kid-progress-v1'));
+      if (old) {
+        ['sound', 'name', 'wins'].forEach(k => { if (old[k] !== undefined) progress[k] = old[k]; });
+        progress.badges = (old.badges || []).filter(b => ['win1', 'winHard', 'duo'].includes(b));
+      }
+    }
+  } catch (e) { /* bỏ qua */ }
   if (!Array.isArray(progress.badges)) progress.badges = [];
   function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch (e) { /* bỏ qua */ } }
-  function lessonStars(id) { return (progress.lessons[id] || []).reduce((a, b) => a + (b || 0), 0); }
-  function lessonDone(i) { const l = LESSONS[i], a = progress.lessons[l.id] || []; return l.levels.every((_, k) => a[k] > 0); }
-  function lessonsDoneCount() { return LESSONS.filter((_, i) => lessonDone(i)).length; }
-  function allDone() { return lessonsDoneCount() === LESSONS.length; }
-  function unlocked(i) { return progress.unlockAll || i === 0 || lessonDone(i - 1) || lessonStars(LESSONS[i].id) > 0; }
-  function totalStars() { return LESSONS.reduce((s, l) => s + lessonStars(l.id), 0) + progress.wins * 5; }
+
+  const PASS = 4; // đúng 4/5 câu kiểm tra mới qua bài
+  const CH_PASS = 8; // đúng 8/10 câu thử thách mới qua chặng
+  function ls(i) {
+    const id = LESSONS[i].id;
+    if (!progress.lessons[id]) progress.lessons[id] = { p: [], g: 0, gl: 0, q: 0 };
+    return progress.lessons[id];
+  }
+  const lessonStars = (i) => ls(i).p.reduce((a, b) => a + (b || 0), 0);
+  const practiceCount = (i) => LESSONS[i].levels.filter((_, k) => ls(i).p[k] > 0).length;
+  const practiceDone = (i) => practiceCount(i) === LESSONS[i].levels.length;
+  const gameDone = (i) => !LESSONS[i].game || ls(i).g > 0;
+  const quizPassed = (i) => ls(i).q >= PASS;
+  const lessonDone = (i) => practiceDone(i) && gameDone(i) && quizPassed(i);
+  const chapterLessons = (c) => LESSONS.map((l, i) => l.chapter === c ? i : -1).filter(i => i >= 0);
+  const chapterReady = (c) => chapterLessons(c).every(lessonDone);
+  const chapterPassed = (c) => (progress.chapters[c] || 0) >= CH_PASS;
+  const lessonsDoneCount = () => LESSONS.filter((_, i) => lessonDone(i)).length;
+  const chaptersPassedCount = () => LESSONS.chapters.filter((_, c) => chapterPassed(c)).length;
+  const allDone = () => lessonsDoneCount() === LESSONS.length && chaptersPassedCount() === LESSONS.chapters.length;
+  function unlocked(i) {
+    if (progress.unlockAll || i === 0) return true;
+    const prev = LESSONS[i - 1];
+    if (!lessonDone(i - 1)) return false;
+    return prev.chapter === LESSONS[i].chapter || chapterPassed(prev.chapter);
+  }
+  const challengeOpen = (c) => progress.unlockAll || chapterReady(c);
+  function totalStars() {
+    return LESSONS.reduce((s, _, i) => s + lessonStars(i) + ls(i).q, 0) + progress.wins * 5 + progress.reviewStars +
+      LESSONS.chapters.reduce((s, _, c) => s + (chapterPassed(c) ? 5 : 0), 0);
+  }
   function hasBadge(id) { return progress.badges.includes(id); }
   function giveBadge(id) { if (hasBadge(id)) return false; progress.badges.push(id); save(); return true; }
+  /* Tốt nghiệp: học xong 24 bài, qua 6 thử thách và thắng máy ít nhất 1 ván */
+  function checkGraduate() {
+    if (hasBadge('graduate') || !allDone() || !hasBadge('win1')) return false;
+    giveBadge('graduate');
+    progress.gradDate = new Date().toISOString().slice(0, 10);
+    save();
+    return true;
+  }
   function updateStarCount(bump) {
     const el = $('total-stars');
     el.textContent = '⭐ ' + totalStars();
     if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
   }
+
+  /* Khoá ôn tập: "rook:p:3" = bài Xe, luyện tập số 3; "rook:q:0" = kiểm tra số 0 */
+  const lessonIndex = {};
+  LESSONS.forEach((l, i) => { lessonIndex[l.id] = i; });
+  function levelByKey(key) {
+    const [id, kind, n] = key.split(':');
+    const i = lessonIndex[id];
+    if (i === undefined) return null;
+    const list = kind === 'q' ? LESSONS[i].quiz : LESSONS[i].levels;
+    return list[+n] ? { lesson: i, level: list[+n], key } : null;
+  }
+  const validKey = (k) => !!levelByKey(k);
+  function remember(key, correct) { Review.record(progress.review, key, correct); }
+  const reviewDue = () => Review.dueCount(progress.review, null, validKey);
+  const reviewDoneToday = () => progress.daily === Review.today();
 
   /* ---------- Âm thanh & giọng đọc ---------- */
   Sfx.enabled = progress.sound;
@@ -77,6 +138,7 @@
   function show(name) {
     if (screen === 'duo' && name !== 'duo') leaveDuo();
     screen = name;
+    if (name === 'home') refreshHome();
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     $('screen-' + name).classList.add('active');
     window.scrollTo(0, 0);
@@ -138,8 +200,10 @@
       cell.className = 'sq ' + ((f + r) % 2 === 0 ? 'light' : 'dark');
       cell.dataset.sq = sq;
       const name = sqName(sq);
-      if (d % 8 === 0) cell.insertAdjacentHTML('beforeend', `<span class="coord rank">${name[1]}</span>`);
-      if (d >= 56) cell.insertAdjacentHTML('beforeend', `<span class="coord file">${name[0]}</span>`);
+      if (!o.noCoords && d % 8 === 0) cell.insertAdjacentHTML('beforeend', `<span class="coord rank">${name[1]}</span>`);
+      if (!o.noCoords && d >= 56) cell.insertAdjacentHTML('beforeend', `<span class="coord file">${name[0]}</span>`);
+      if (o.marks && o.marks.includes(name)) cell.classList.add('mark');
+      if (o.good && o.good.includes(name)) cell.classList.add('good');
       if (o.last && (o.last.from === sq || o.last.to === sq)) cell.classList.add('last');
       if (o.selected === sq) cell.classList.add('selected');
       if (o.checkSq === sq) cell.classList.add('in-check');
@@ -169,33 +233,56 @@
 
   /* ================= BẢN ĐỒ BÀI HỌC ================= */
   const ZIGZAG = [50, 74, 50, 26];
+  function mapNodes() {
+    const nodes = [];
+    LESSONS.chapters.forEach((_, c) => {
+      chapterLessons(c).forEach(i => nodes.push({ kind: 'lesson', i, chapter: c }));
+      nodes.push({ kind: 'challenge', chapter: c });
+    });
+    return nodes;
+  }
+  const nodeOpen = (n) => n.kind === 'lesson' ? unlocked(n.i) : challengeOpen(n.chapter);
+  const nodeDone = (n) => n.kind === 'lesson' ? lessonDone(n.i) : chapterPassed(n.chapter);
+
   function renderMap() {
     const map = $('lesson-map');
     map.innerHTML = '';
-    const current = LESSONS.findIndex((_, i) => unlocked(i) && !lessonDone(i));
+    const nodes = mapNodes();
+    const current = nodes.findIndex(n => nodeOpen(n) && !nodeDone(n));
     let lastChapter = -1;
-    LESSONS.forEach((l, i) => {
-      const ch = LESSONS.chapters[l.chapter];
-      if (l.chapter !== lastChapter) {
-        lastChapter = l.chapter;
+    nodes.forEach((n, k) => {
+      const ch = LESSONS.chapters[n.chapter];
+      if (n.chapter !== lastChapter) {
+        lastChapter = n.chapter;
         map.insertAdjacentHTML('beforeend', `<div class="chapter" style="background:${ch.color}"><span>${ch.emoji}</span>${ch.title}</div>`);
       }
-      const pos = ZIGZAG[i % ZIGZAG.length];
-      const got = lessonStars(l.id), max = l.levels.length * 3;
-      const done = lessonDone(i), open = unlocked(i);
+      const pos = ZIGZAG[k % ZIGZAG.length];
+      const open = nodeOpen(n), done = nodeDone(n);
       const row = document.createElement('div');
       row.className = 'node-row';
       row.style.paddingLeft = `calc(${pos}% - 70px)`;
       const node = document.createElement('button');
-      node.className = 'node' + (done ? ' done' : '') + (open ? '' : ' locked') + (i === current ? ' current' : '');
+      node.className = 'node' + (done ? ' done' : '') + (open ? '' : ' locked') + (k === current ? ' current' : '') + (n.kind === 'challenge' ? ' challenge' : '');
       node.style.setProperty('--c', ch.color);
-      const icon = l.piece ? pieceHTML(l.piece, 'w') : l.icon;
-      node.innerHTML = `<div class="disc">${open ? icon : ''}</div>
-        ${open ? '' : '<div class="nlock">🔒</div>'}
-        ${done ? `<div class="nbadge">${l.badge.emoji}</div>` : ''}
-        <div class="nname">${i + 1}. ${l.title}</div>
-        <div class="nstars">⭐ ${got}/${max}</div>`;
-      if (i === current) {
+      if (n.kind === 'lesson') {
+        const l = LESSONS[n.i];
+        const icon = l.piece ? pieceHTML(l.piece, 'w') : l.icon;
+        const parts = l.game ? [practiceDone(n.i), ls(n.i).g > 0, quizPassed(n.i)] : [practiceDone(n.i), quizPassed(n.i)];
+        const steps = parts.filter(Boolean).length;
+        node.innerHTML = `<div class="disc">${open ? icon : ''}</div>
+          ${open ? '' : '<div class="nlock">🔒</div>'}
+          ${done ? `<div class="nbadge">${l.badge.emoji}</div>` : ''}
+          <div class="nname">${n.i + 1}. ${l.title}</div>
+          <div class="nstars">${done ? '✅ Đã qua' : open ? `${'●'.repeat(steps)}${'○'.repeat(parts.length - steps)} ⭐ ${lessonStars(n.i)}` : ''}</div>`;
+      } else {
+        const best = progress.chapters[n.chapter] || 0;
+        node.innerHTML = `<div class="disc">${open ? '🏆' : ''}</div>
+          ${open ? '' : '<div class="nlock">🔒</div>'}
+          ${done ? '<div class="nbadge">🥇</div>' : ''}
+          <div class="nname">Thử thách</div>
+          <div class="nstars">${done ? ch.cup : best ? `Tốt nhất ${best}/10` : '10 câu'}</div>`;
+      }
+      if (k === current) {
         const here = document.createElement('div');
         here.className = 'here';
         if (pos < 50) { here.style.left = 'auto'; here.style.right = '-64px'; }
@@ -204,16 +291,22 @@
         Owl.mountAll(here);
       }
       node.onclick = () => {
-        if (!open) { Sfx.wrong(); say('map-bubble', `Bài này đang khoá 🔒. Học xong bài ${i} trước nhé!`, document.querySelector('#screen-lessons .owl'), 'think'); return; }
-        openIntro(i);
+        const owl = document.querySelector('#screen-lessons .owl');
+        if (!open) {
+          Sfx.wrong();
+          say('map-bubble', n.kind === 'lesson' ? 'Bài này đang khoá 🔒. Học xong bài trước (cả luyện tập, mini-game và kiểm tra) nhé!' : 'Học xong hết các bài trong chặng thì mới mở thử thách nhé!', owl, 'think');
+          return;
+        }
+        if (n.kind === 'lesson') openLesson(n.i); else askChallenge(n.chapter);
       };
       row.appendChild(node);
       map.appendChild(row);
+      if (k === current) setTimeout(() => node.scrollIntoView({ block: 'center', behavior: 'smooth' }), 200);
     });
     const n = lessonsDoneCount();
-    const msg = n === 0 ? 'Mình bắt đầu từ bài 1 nhé! Bấm vào chỗ thầy đứng.' :
-      n < LESSONS.length ? `Em đã học xong ${n}/${LESSONS.length} bài. Cố lên! 💪` :
-        'Em đã học xong hết! Vào Tủ quà xem Giấy khen nhé! 📜';
+    const msg = n === 0 && !practiceCount(0) ? 'Mình bắt đầu từ bài 1 nhé! Bấm vào chỗ thầy đứng.' :
+      !allDone() ? `Em đã qua ${n}/${LESSONS.length} bài. Mỗi bài có 3 bước: luyện tập, mini-game và kiểm tra. Cố lên! 💪` :
+        'Em đã học xong cả khoá! Vào Tủ quà xem Giấy khen nhé! 📜';
     say('map-bubble', msg, document.querySelector('#screen-lessons .owl'));
     $('btn-unlock-all').hidden = progress.unlockAll;
   }
@@ -221,7 +314,14 @@
   function openMap() { renderMap(); show('lessons'); }
 
   /* ================= GIỚI THIỆU BÀI ================= */
-  let cur = { lesson: 0, level: 0, slide: 0, autoRead: false, puzzle: null, selected: null, last: null };
+  let cur = { lesson: 0, slide: 0, autoRead: false };
+  const slideOf = (l, k) => (typeof l.intro[k] === 'string' ? { t: l.intro[k] } : l.intro[k]);
+
+  function openLesson(i) {
+    const st = ls(i);
+    if (!st.p.some(x => x > 0) && !st.q) openIntro(i);
+    else openHub(i);
+  }
 
   function openIntro(i) {
     cur.lesson = i;
@@ -234,33 +334,173 @@
   }
 
   function renderSlide() {
-    const l = LESSONS[cur.lesson], n = l.intro.length;
-    say('intro-text', l.intro[cur.slide], 'intro-owl');
+    const l = LESSONS[cur.lesson], n = l.intro.length, s = slideOf(l, cur.slide);
+    say('intro-text', s.t, 'intro-owl');
+    const box = $('intro-board');
+    if (s.fen) {
+      box.hidden = false;
+      const g = new Chess(s.fen);
+      const moves = s.dots ? g.pseudoMoves(g.get(sqIndex(s.dots)).color, sqIndex(s.dots)) : [];
+      renderBoard(box, g, { marks: s.marks, moves, selected: s.dots ? sqIndex(s.dots) : null });
+    } else box.hidden = true;
     $('intro-dots').innerHTML = l.intro.map((_, k) => `<span class="${k === cur.slide ? 'on' : ''}"></span>`).join('');
     $('btn-intro-prev').disabled = cur.slide === 0;
-    $('btn-intro-next').textContent = cur.slide === n - 1 ? 'Chơi thôi! ▶' : 'Tiếp ▶';
-    if (cur.autoRead) speak(l.intro[cur.slide]);
+    $('btn-intro-next').textContent = cur.slide === n - 1 ? 'Học thôi! ▶' : 'Tiếp ▶';
+    if (cur.autoRead) speak(s.t);
   }
 
   function startLessonFromIntro() {
-    const l = LESSONS[cur.lesson];
-    const done = progress.lessons[l.id] || [];
-    const idx = l.levels.findIndex((_, k) => !done[k]);
-    startLevel(idx < 0 ? 0 : idx);
+    const i = cur.lesson;
+    if (!practiceDone(i) && !ls(i).p.some(x => x > 0)) startPractice(i);
+    else openHub(i);
   }
 
-  /* ================= MÀN CHƠI BÀI HỌC ================= */
-  function startLevel(levelIdx) {
-    const l = LESSONS[cur.lesson];
-    cur.level = levelIdx;
-    cur.puzzle = new Puzzle(l.levels[levelIdx]);
-    cur.selected = null;
-    cur.last = null;
-    $('puzzle-level').textContent = `Bài ${cur.lesson + 1}: ${l.title} · Màn ${levelIdx + 1}/${l.levels.length}`;
+  /* ================= TRANG BÀI HỌC: 3 BƯỚC ================= */
+  function openHub(i) {
+    cur.lesson = i;
+    const l = LESSONS[i], st = ls(i);
+    $('hub-icon').innerHTML = l.piece ? pieceHTML(l.piece, 'w') : l.icon;
+    $('hub-title').textContent = `Bài ${i + 1}: ${l.title}`;
+    const pDone = practiceDone(i), open2 = pDone || progress.unlockAll;
+    const steps = [
+      {
+        emoji: '📝', title: 'Luyện tập', done: pDone, open: true,
+        status: `${practiceCount(i)}/${l.levels.length} bài · ⭐ ${lessonStars(i)}/${l.levels.length * 3}`,
+        go: () => startPractice(i, pDone ? 0 : undefined)
+      }
+    ];
+    if (l.game) steps.push({
+      emoji: '🎮', title: `Mini-game: ${l.game.title}`, done: gameDone(i), open: open2,
+      status: st.g === 1 ? '✅ Đã thắng' : st.g === 2 ? '⏭ Đã bỏ qua' : 'Đấu với máy',
+      go: () => openMini(i)
+    });
+    steps.push({
+      emoji: '✅', title: 'Kiểm tra 5 câu', done: quizPassed(i), open: open2,
+      status: st.q ? `Tốt nhất ${st.q}/5 (cần ${PASS})` : `Đúng ${PASS}/5 là qua bài`,
+      go: () => startQuiz(i)
+    });
+    const box = $('hub-steps');
+    box.innerHTML = '';
+    let next = -1;
+    steps.forEach((s, k) => { if (next < 0 && s.open && !s.done) next = k; });
+    steps.forEach((s, k) => {
+      const b = document.createElement('button');
+      b.className = 'step-card' + (s.done ? ' done' : '') + (s.open ? '' : ' locked') + (k === next ? ' next' : '');
+      b.innerHTML = `<span class="step-emoji">${s.open ? s.emoji : '🔒'}</span><span class="step-body"><b>Bước ${k + 1}: ${s.title}</b><small>${s.status}</small></span><span class="step-mark">${s.done ? '✔️' : '▶'}</span>`;
+      b.onclick = () => {
+        if (!s.open) { Sfx.wrong(); say('hub-bubble', 'Làm xong phần luyện tập trước nhé!', 'hub-owl', 'think'); return; }
+        s.go();
+      };
+      box.appendChild(b);
+    });
+    const msg = lessonDone(i) ? `Em đã qua bài này! Huy hiệu "${l.badge.name}" ${l.badge.emoji}. Có thể luyện lại cho nhớ lâu.` :
+      next === 0 ? 'Mình luyện tập trước nhé! Làm nhiều mới giỏi.' :
+        steps[next] && steps[next].emoji === '🎮' ? 'Giỏi lắm! Giờ đấu mini-game với máy nào!' : 'Sẵn sàng kiểm tra chưa? Đúng 4/5 câu là qua bài!';
+    show('lesson');
+    say('hub-bubble', msg, 'hub-owl');
+  }
+
+  /* ================= BÀI TẬP: LUYỆN TẬP, KIỂM TRA, ÔN TẬP, THỬ THÁCH ================= */
+  let sess = null;
+  const pz = { puzzle: null, selected: null, last: null, busy: false, good: null, hint: null, timer: null };
+  const parseMove = (u) => (u ? { from: sqIndex(u.slice(0, 2)), to: sqIndex(u.slice(2, 4)) } : null);
+
+  function itemsOf(i, kind) {
+    const l = LESSONS[i];
+    return (kind === 'q' ? l.quiz : l.levels).map((level, n) => ({ key: `${l.id}:${kind}:${n}`, level, lesson: i }));
+  }
+
+  function startPractice(i, at) {
+    const items = itemsOf(i, 'p');
+    if (at === undefined) { at = items.findIndex((_, k) => !(ls(i).p[k] > 0)); if (at < 0) at = 0; }
+    startSession('practice', items, i, at);
+  }
+
+  function startQuiz(i) {
+    const st = ls(i);
+    let items = itemsOf(i, 'q');
+    // làm lại thì đổi câu hỏi, để bé không học thuộc đáp án
+    if (st.qTries) items = shuffle(items.concat(itemsOf(i, 'p'))).slice(0, 5);
+    st.qTries = (st.qTries || 0) + 1;
+    save();
+    startSession('quiz', items, i, 0);
+  }
+
+  function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  function startReview() {
+    const keys = Review.pick(progress.review, 5, null, validKey);
+    if (!keys.length) {
+      modal({ emoji: '📚', title: 'Chưa có bài để ôn', text: 'Em học bài trước đã nhé. Bài nào học rồi, thầy sẽ cho ôn lại!', mood: 'think', buttons: [{ label: '📚 Học cờ', primary: true, action: openMap }] });
+      return;
+    }
+    startSession('review', keys.map(levelByKey), -1, 0);
+  }
+
+  function askChallenge(c) {
+    const ch = LESSONS.chapters[c];
+    modal({
+      emoji: '🏆', title: `Thử thách ${ch.title.split(':')[0]}`,
+      text: `10 câu trộn tất cả các bài trong chặng. Đúng ${CH_PASS}/10 câu là nhận ${ch.cup} và mở chặng sau!`,
+      buttons: [{ label: '🗺️ Để sau' }, { label: 'Bắt đầu ▶', primary: true, action: () => startChallenge(c) }]
+    });
+  }
+
+  function startChallenge(c) {
+    const ids = chapterLessons(c);
+    const items = [];
+    ids.forEach((i, k) => {
+      const want = Math.floor(10 / ids.length) + (k < 10 % ids.length ? 1 : 0);
+      shuffle(itemsOf(i, 'q').concat(itemsOf(i, 'p'))).slice(0, want).forEach(x => items.push(x));
+    });
+    startSession('challenge', shuffle(items), -1, 0, { chapter: c });
+  }
+
+  function startSession(kind, items, lesson, at, extra) {
+    sess = Object.assign({ kind, items, lesson, i: at || 0, correct: 0, results: [] }, extra);
     show('puzzle');
-    setPuzzleText(l.levels[levelIdx].text);
+    loadItem();
+  }
+
+  function sessionLabel() {
+    const n = sess.items.length, k = sess.i + 1;
+    if (sess.kind === 'practice') return `Bài ${sess.lesson + 1}: ${LESSONS[sess.lesson].title} · 📝 Luyện tập ${k}/${n}`;
+    if (sess.kind === 'quiz') return `Bài ${sess.lesson + 1}: ${LESSONS[sess.lesson].title} · ✅ Kiểm tra câu ${k}/${n}`;
+    if (sess.kind === 'review') return `🔁 Ôn tập hôm nay · ${k}/${n}`;
+    return `🏆 Thử thách ${LESSONS.chapters[sess.chapter].title.split(':')[0]} · Câu ${k}/${n}`;
+  }
+
+  function renderDots() {
+    const box = $('puzzle-dots');
+    if (sess.kind === 'practice') {
+      const st = ls(sess.lesson);
+      box.innerHTML = sess.items.map((_, k) => `<span class="${k === sess.i ? 'on' : ''} ${st.p[k] > 0 ? 'ok' : ''}"></span>`).join('');
+    } else {
+      box.innerHTML = sess.items.map((_, k) => {
+        const r = sess.results[k];
+        return `<span class="${k === sess.i ? 'on' : ''} ${r === true ? 'ok' : r === false ? 'bad' : ''}"></span>`;
+      }).join('');
+    }
+  }
+
+  function loadItem() {
+    clearTimeout(pz.timer);
+    const it = sess.items[sess.i];
+    pz.puzzle = new Puzzle(it.level, sess.kind !== 'practice');
+    pz.selected = null;
+    pz.last = parseMove(it.level.last);
+    pz.busy = false;
+    pz.good = null;
+    pz.hint = null;
+    $('puzzle-level').textContent = sessionLabel();
+    $('btn-puzzle-next').hidden = true;
+    $('btn-puzzle-reset').hidden = sess.kind !== 'practice';
+    renderDots();
+    setPuzzleText(it.level.text);
     renderPuzzle();
+    renderAnswers();
     Sfx.start();
+    if (cur.autoRead) speak(it.level.text);
   }
 
   function setPuzzleText(t, mood) { say('puzzle-text', t, 'puzzle-owl', mood); }
@@ -271,81 +511,130 @@
   }
 
   function goalLine() {
-    const p = cur.puzzle, lv = p.level;
+    const p = pz.puzzle, lv = p.level;
     switch (lv.goal) {
-      case 'tap': return p.targets.length ? `👉 Bấm ô: <b>${p.targets[0]}</b>` : '';
+      case 'tap': return p.targets.length ? (lv.hideTarget ? `👉 Bấm ô: <b>${p.targets[0]}</b>` : '👉 Bấm ô đang nhấp nháy') : '';
       case 'find': return p.targets.length ? `👉 Tìm: ${findName(p.targets[0])}` : '';
-      case 'stars': return `⭐ Còn ${p.stars.size} sao · 👣 ${p.moveCount} nước`;
-      case 'capture': return `🎯 Còn ${p.blackPiecesLeft()} quân Đen · 👣 ${p.moveCount}`;
+      case 'tapall': return `👉 Còn ${p.remaining} ô cần bấm`;
+      case 'stars': return `⭐ Còn ${p.stars.size} sao · 👣 ${p.moveCount}/${lv.par} nước`;
+      case 'capture': return `🎯 Còn ${p.blackPiecesLeft()} quân Đen · 👣 ${p.moveCount}/${lv.par}`;
       case 'check': return '🎯 Chiếu Vua Đen';
-      case 'escape': return '🏃 Cứu Vua Trắng';
-      case 'mate': return '🎯 Chiếu hết Vua Đen';
+      case 'mate': return lv.n > 1 ? `🎯 Chiếu hết trong ${lv.n} nước · còn ${lv.n - p.whiteMoves}` : '🎯 Chiếu hết trong 1 nước';
       case 'promote': return '🎯 Phong cấp cho Tốt';
       case 'castle': return '🎯 Nhập thành';
+      case 'move': return '🎯 Tìm nước đúng';
     }
     return '';
   }
 
   function renderPuzzle() {
-    const p = cur.puzzle;
-    const moves = cur.selected !== null ? p.legalMoves(cur.selected) : [];
-    renderBoard($('puzzle-board'), p.game, {
-      moves, selected: cur.selected, last: cur.last, stars: p.stars,
-      target: p.goal === 'tap' && !p.level.hideTarget ? p.targets[0] : null,
-      checkSq: p.game.inCheck('b') ? p.game.kingSquare('b') : (p.game.inCheck('w') ? p.game.kingSquare('w') : -1)
+    const p = pz.puzzle, lv = p.level;
+    const moves = pz.selected !== null ? p.legalMoves(pz.selected) : [];
+    const g = p.game;
+    renderBoard($('puzzle-board'), g, {
+      moves, selected: pz.selected, last: pz.last, stars: p.stars, marks: lv.marks, noCoords: lv.noCoords,
+      good: pz.good, hint: pz.hint,
+      target: lv.goal === 'tap' && !lv.hideTarget ? p.targets[0] : null,
+      checkSq: g.kingSquare('b') >= 0 && g.inCheck('b') ? g.kingSquare('b') : (g.kingSquare('w') >= 0 && g.inCheck('w') ? g.kingSquare('w') : -1)
     });
     $('puzzle-progress').innerHTML = goalLine();
   }
 
+  function renderAnswers() {
+    const box = $('puzzle-answers'), lv = pz.puzzle.level;
+    box.innerHTML = '';
+    box.hidden = lv.goal !== 'ask';
+    if (lv.goal !== 'ask') return;
+    lv.options.forEach((label, k) => {
+      const b = document.createElement('button');
+      b.className = 'answer-btn';
+      b.textContent = label;
+      b.onclick = () => onAnswer(k, b);
+      box.appendChild(b);
+    });
+  }
+
+  const WRONG_TEXT = {
+    illegal: 'Không được! Đi như vậy Vua Trắng sẽ bị chiếu. 🚫',
+    unsafe: 'Ối! Ô đó quân Đen ăn được. Chọn ô an toàn nhé! 😱',
+    stalemate: 'Ối! Vua Đen hết nước đi mà không bị chiếu: hòa mất rồi! 🤝',
+    toomany: 'Em đi nhiều nước quá rồi.'
+  };
+
+  function onAnswer(k, btn) {
+    const p = pz.puzzle;
+    if (pz.busy || p.done || p.failed) return;
+    const ok = p.answer(k);
+    if (ok) { btn.classList.add('right'); Sfx.star(); itemDone(); return; }
+    btn.classList.add('wrong');
+    Sfx.wrong();
+    if (p.failed) itemFailed();
+    else setPuzzleText('Chưa đúng rồi. Nhìn kỹ bàn cờ rồi chọn lại nhé! 🤔', 'think');
+  }
+
   function onPuzzleClick(sq) {
-    const p = cur.puzzle;
-    if (p.done || p.failed) return;
+    const p = pz.puzzle;
+    if (!p || pz.busy || p.done || p.failed) return;
     const board = $('puzzle-board');
+    const lv = p.level;
     if (p.isTapGoal) {
       const ok = p.tap(sqName(sq));
+      if (ok === null) return;
       if (ok) {
         Sfx.star();
         renderPuzzle();
         flashSq(board, sq, 'right');
-        if (p.done) puzzleWon();
-        else setPuzzleText(pick(SMALL_PRAISE), 'cheer');
+        if (p.done) itemDone();
+        else if (lv.goal !== 'tapall') setPuzzleText(pick(SMALL_PRAISE), 'cheer');
+        else Owl.mood($('puzzle-owl'), 'cheer', 700);
       } else {
         Sfx.wrong();
         flashSq(board, sq, 'wrong');
-        if (p.goal === 'tap') setPuzzleText(`Ô này là <b>${sqName(sq)}</b>. Tìm ô <b>${p.targets[0]}</b> nhé!`, 'think');
-        else {
+        if (p.failed) return itemFailed();
+        if (lv.goal === 'tap') setPuzzleText(`Ô này là <b>${sqName(sq)}</b>. Tìm ô <b>${p.targets[0]}</b> nhé!`, 'think');
+        else if (lv.goal === 'find') {
           const here = p.game.get(sq);
           setPuzzleText((here ? `Đây là ${findName(here.color === 'w' ? here.type.toUpperCase() : here.type)}.` : 'Ô này trống.') + ' Thử lại nhé!', 'think');
-        }
+        } else setPuzzleText('Ô đó chưa đúng. Nhìn kỹ lại nhé! 🤔', 'think');
       }
       return;
     }
+    if (lv.goal === 'ask') return;
     const piece = p.game.get(sq);
-    if (cur.selected !== null) {
-      const legal = p.legalMoves(cur.selected).some(m => m.to === sq);
+    if (pz.selected !== null) {
+      const legal = p.legalMoves(pz.selected).some(m => m.to === sq);
       if (legal) {
-        const res = p.play(cur.selected, sq);
-        cur.last = res.move;
-        cur.selected = null;
+        const res = p.play(pz.selected, sq);
+        pz.selected = null;
+        if (res.wrong && !(res.wrong === 'toomany')) {
+          Sfx.wrong();
+          renderPuzzle();
+          flashSq(board, sq, 'wrong');
+          if (p.failed) return itemFailed(WRONG_TEXT[res.wrong]);
+          setPuzzleText(WRONG_TEXT[res.wrong] || lv.hint || 'Chưa đúng rồi, thử lại nhé!', 'think');
+          Owl.mood($('puzzle-owl'), 'sad', 900);
+          return;
+        }
+        pz.last = res.reply || res.move;
         if (res.move.captured) Sfx.capture(); else Sfx.move();
         if (res.star) { setTimeout(Sfx.star, 80); Owl.mood($('puzzle-owl'), 'cheer', 900); }
         if (res.check && !res.done) Sfx.check();
-        if (res.move.promotion) setPuzzleText('Tốt biến thành Hậu rồi! 👑', 'cheer');
-        else if (res.move.flags === 'k' || res.move.flags === 'q') setPuzzleText('Nhập thành rồi! Vua đã vào lâu đài 🏰', 'cheer');
+        if (res.reply) setPuzzleText('Máy đã chạy Vua. Tiếp tục nào!', 'think');
+        else if (res.move.promotion && !res.done) setPuzzleText('Tốt biến thành Hậu rồi! 👑', 'cheer');
         renderPuzzle();
-        if (res.done) setTimeout(puzzleWon, 450);
-        else if (res.failed) setTimeout(puzzleFailed, 450);
+        if (res.done) { pz.busy = true; setTimeout(itemDone, 350); }
+        else if (res.failed) setTimeout(() => itemFailed(WRONG_TEXT.toomany), 350);
         return;
       }
-      if (piece && piece.color === 'w' && sq !== cur.selected) { cur.selected = sq; Sfx.select(); renderPuzzle(); return; }
-      if (sq === cur.selected) { cur.selected = null; renderPuzzle(); return; }
+      if (piece && piece.color === 'w' && sq !== pz.selected) { pz.selected = sq; Sfx.select(); renderPuzzle(); return; }
+      if (sq === pz.selected) { pz.selected = null; renderPuzzle(); return; }
       Sfx.wrong();
       flashSq(board, sq, 'wrong');
-      setPuzzleText(`${NAME[p.game.get(cur.selected).type]} không tới ô đó được. Chọn chấm xanh nhé!`, 'think');
+      setPuzzleText(`${NAME[p.game.get(pz.selected).type]} không tới ô đó được. Chọn chấm xanh nhé!`, 'think');
       return;
     }
     if (piece && piece.color === 'w') {
-      cur.selected = sq;
+      pz.selected = sq;
       Sfx.select();
       renderPuzzle();
     } else if (piece && piece.color === 'b') {
@@ -354,51 +643,272 @@
     }
   }
 
-  function puzzleWon() {
-    const p = cur.puzzle, l = LESSONS[cur.lesson];
-    const r = p.rating();
-    const wasDone = lessonDone(cur.lesson), wasAll = allDone();
-    const arr = progress.lessons[l.id] || [];
-    arr[cur.level] = Math.max(arr[cur.level] || 0, r);
-    progress.lessons[l.id] = arr;
-    const newBadge = !wasDone && lessonDone(cur.lesson);
-    const graduated = !wasAll && allDone();
-    if (graduated) { giveBadge('graduate'); progress.gradDate = new Date().toISOString().slice(0, 10); }
-    save();
-    updateStarCount(true);
-    Owl.mood($('puzzle-owl'), 'cheer', 2000);
-    const lastLevel = cur.level === l.levels.length - 1;
-    const nextLesson = cur.lesson < LESSONS.length - 1 ? cur.lesson + 1 : -1;
-    const praise = pick(PRAISE);
-    let text = r === 3 ? 'Em làm hoàn hảo luôn!' : `Em dùng ${p.moveCount} nước. Thử lại để được 3 sao nhé!`;
-    const buttons = [{ label: '🔄 Chơi lại', action: () => startLevel(cur.level) }];
-    if (graduated) {
-      text = 'Em đã học xong cả khoá! Thầy tặng em Giấy khen 📜';
-      buttons.push({ label: '📜 Nhận Giấy khen', primary: true, action: openCertificate });
-    } else if (!lastLevel) buttons.push({ label: 'Màn tiếp ▶', primary: true, action: () => startLevel(cur.level + 1) });
-    else if (nextLesson >= 0) buttons.push({ label: 'Bài tiếp ▶', primary: true, action: () => openIntro(nextLesson) });
-    else buttons.push({ label: '🗺️ Bản đồ', primary: true, action: openMap });
-    if (newBadge) {
-      text = (graduated ? text : 'Em học xong bài này rồi!') + ' Thầy tặng em một huy hiệu!';
-      Sfx.win();
-      setTimeout(Sfx.badge, 700);
-      confetti(110);
-      modal({ title: praise, stars: r, badge: l.badge, text, buttons });
+  function itemDone() {
+    const p = pz.puzzle, it = sess.items[sess.i];
+    pz.busy = true;
+    Sfx.win();
+    if (sess.kind === 'practice') {
+      const r = p.rating();
+      const st = ls(sess.lesson);
+      st.p[sess.i] = Math.max(st.p[sess.i] || 0, r);
+      remember(it.key, p.clean);
+      save();
+      updateStarCount(true);
+      renderDots();
+      $('puzzle-progress').innerHTML = '⭐'.repeat(r) + '<span class="off">' + '⭐'.repeat(3 - r) + '</span>';
+      setPuzzleText(`${pick(PRAISE)} ${r === 3 ? 'Hoàn hảo luôn!' : 'Lần sau làm không sai để được 3 sao nhé!'}`, 'cheer');
+      confetti(25);
     } else {
-      Sfx.win();
-      confetti();
-      modal({ emoji: '🎉', title: praise, stars: r, text, buttons });
+      sess.correct++;
+      sess.results[sess.i] = true;
+      remember(it.key, true);
+      save();
+      renderDots();
+      setPuzzleText(pick(SMALL_PRAISE), 'cheer');
     }
-    speak(praise);
+    pz.timer = setTimeout(nextItem, sess.kind === 'practice' ? 1500 : 1100);
   }
 
-  function puzzleFailed() {
-    Sfx.wrong();
+  function itemFailed(why) {
+    const p = pz.puzzle, it = sess.items[sess.i], lv = p.level;
+    pz.busy = true;
+    sess.results[sess.i] = false;
+    remember(it.key, false);
+    save();
+    renderDots();
+    const h = p.solutionHint();
+    if (h && h.squares) pz.good = h.squares;
+    if (h && h.move) pz.hint = { from: sqIndex(h.move.from), to: sqIndex(h.move.to) };
+    if (h && h.answer !== undefined) {
+      const b = $('puzzle-answers').children[h.answer];
+      if (b) b.classList.add('right');
+    }
+    renderPuzzle();
     Owl.mood($('puzzle-owl'), 'sad', 900);
-    modal({
-      emoji: '🤔', title: 'Chưa đúng rồi!', text: 'Không sao cả, thầy tin em làm được! Thử lại nhé!', mood: 'think',
-      buttons: [{ label: '🔄 Thử lại', primary: true, action: () => startLevel(cur.level) }]
-    });
+    const show = h && h.move ? ' Thầy tô xanh nước đúng rồi đó.' : h && h.squares ? ' Thầy tô xanh đáp án rồi đó.' : h && h.answer !== undefined ? ' Đáp án đúng có viền xanh.' : '';
+    setPuzzleText(`Chưa đúng rồi. ${why ? why + ' ' : ''}${lv.explain || (lv.goal === 'stars' || lv.goal === 'capture' ? 'Lần sau thử đi ít nước hơn nhé.' : '')}${show}`, 'think');
+    $('btn-puzzle-next').hidden = false;
+  }
+
+  function nextItem() {
+    clearTimeout(pz.timer);
+    if (sess.kind === 'practice') {
+      const st = ls(sess.lesson);
+      if (sess.i + 1 < sess.items.length) { sess.i++; return loadItem(); }
+      const undone = sess.items.findIndex((_, k) => !(st.p[k] > 0));
+      if (undone >= 0) { sess.i = undone; return loadItem(); }
+      return finishSession();
+    }
+    if (sess.i + 1 < sess.items.length) { sess.i++; return loadItem(); }
+    finishSession();
+  }
+
+  function lessonDoneModal(i, extraText) {
+    const l = LESSONS[i];
+    const graduated = checkGraduate();
+    const c = l.chapter;
+    const buttons = [{ label: '📋 Bài học', action: () => openHub(i) }];
+    if (graduated) buttons.push({ label: '📜 Nhận Giấy khen', primary: true, action: openCertificate });
+    else if (chapterReady(c) && !chapterPassed(c)) buttons.push({ label: '🏆 Thử thách chặng', primary: true, action: () => askChallenge(c) });
+    else if (i + 1 < LESSONS.length && unlocked(i + 1)) buttons.push({ label: 'Bài tiếp ▶', primary: true, action: () => openLesson(i + 1) });
+    else buttons.push({ label: '🗺️ Bản đồ', primary: true, action: openMap });
+    Sfx.win();
+    setTimeout(Sfx.badge, 700);
+    confetti(110);
+    modal({ title: pick(PRAISE), badge: l.badge, text: (extraText ? extraText + ' ' : '') + 'Em đã qua bài này! Thầy tặng em một huy hiệu!' + (chapterReady(c) && !chapterPassed(c) ? ' Giờ làm Thử thách chặng nhé!' : ''), buttons });
+    speak(l.badge.name);
+  }
+
+  function finishSession() {
+    const s = sess;
+    updateStarCount(true);
+    if (s.kind === 'practice') {
+      const i = s.lesson, l = LESSONS[i];
+      const buttons = [{ label: '📋 Bài học', action: () => openHub(i) }];
+      if (l.game && !gameDone(i)) buttons.push({ label: '🎮 Mini-game', primary: true, action: () => openMini(i) });
+      else if (!quizPassed(i)) buttons.push({ label: '✅ Kiểm tra', primary: true, action: () => startQuiz(i) });
+      else buttons.push({ label: '🔄 Luyện lại', primary: true, action: () => startPractice(i, 0) });
+      Sfx.win(); confetti();
+      modal({ emoji: '📝', title: 'Luyện tập xong!', text: `Em được ⭐ ${lessonStars(i)}/${l.levels.length * 3} sao. ` + (l.game && !gameDone(i) ? 'Giờ đấu mini-game với máy nào!' : !quizPassed(i) ? `Giờ làm bài kiểm tra 5 câu nhé. Đúng ${PASS} câu là qua bài!` : 'Em luyện chăm quá!'), buttons });
+      return;
+    }
+    if (s.kind === 'quiz') {
+      const i = s.lesson, st = ls(i);
+      const wasDone = lessonDone(i);
+      st.q = Math.max(st.q || 0, s.correct);
+      save();
+      updateStarCount(true);
+      if (s.correct >= PASS) {
+        if (!wasDone && lessonDone(i)) return lessonDoneModal(i, `Em đúng ${s.correct}/5 câu.`);
+        Sfx.win(); confetti();
+        const buttons = [{ label: '📋 Bài học', action: () => openHub(i) }];
+        if (!gameDone(i)) buttons.push({ label: '🎮 Mini-game', primary: true, action: () => openMini(i) });
+        else buttons.push({ label: '🗺️ Bản đồ', primary: true, action: openMap });
+        modal({ emoji: '✅', title: `Đúng ${s.correct}/5 câu!`, text: gameDone(i) ? 'Em làm bài kiểm tra rất tốt!' : 'Qua phần kiểm tra rồi! Còn mini-game nữa là xong bài.', buttons });
+      } else {
+        Sfx.lose();
+        modal({
+          emoji: '💪', title: `Đúng ${s.correct}/5 câu`, mood: 'think',
+          text: `Cần đúng ${PASS} câu mới qua bài. Luyện thêm một chút rồi thử lại nhé, thầy tin em!`,
+          buttons: [{ label: '📝 Luyện thêm', action: () => startPractice(i, 0) }, { label: '🔄 Làm lại', primary: true, action: () => startQuiz(i) }]
+        });
+      }
+      return;
+    }
+    if (s.kind === 'review') {
+      const first = !reviewDoneToday();
+      progress.reviewStars += s.correct;
+      if (first) {
+        progress.daily = Review.today();
+        progress.streak = Review.streak(progress.streak);
+      }
+      const days = progress.streak.days;
+      let badge = null;
+      if (days >= 7 && giveBadge('streak7')) badge = EXTRA_BADGES.find(b => b.id === 'streak7');
+      else if (days >= 3 && giveBadge('streak3')) badge = EXTRA_BADGES.find(b => b.id === 'streak3');
+      save();
+      updateStarCount(true);
+      Sfx.win(); confetti(badge ? 110 : 60);
+      if (badge) setTimeout(Sfx.badge, 700);
+      modal({
+        emoji: badge ? '' : '🔁', badge, title: `Đúng ${s.correct}/${s.items.length} câu!`,
+        text: `Em được thêm ⭐ ${s.correct} sao. 🔥 Em đã ôn ${days} ngày liền.` + (s.correct < s.items.length ? ' Câu nào sai, mai thầy hỏi lại nhé!' : ''),
+        buttons: [{ label: '🏠 Trang chính', action: () => show('home') }, { label: '📚 Học tiếp', primary: true, action: openMap }]
+      });
+      return;
+    }
+    // thử thách chặng
+    const c = s.chapter, ch = LESSONS.chapters[c];
+    const was = chapterPassed(c);
+    progress.chapters[c] = Math.max(progress.chapters[c] || 0, s.correct);
+    save();
+    updateStarCount(true);
+    if (s.correct >= CH_PASS) {
+      const graduated = checkGraduate();
+      Sfx.win(); setTimeout(Sfx.badge, 700); confetti(130);
+      const next = LESSONS.findIndex(l => l.chapter === c + 1);
+      const buttons = [{ label: '🗺️ Bản đồ', action: openMap }];
+      if (graduated) buttons.push({ label: '📜 Nhận Giấy khen', primary: true, action: openCertificate });
+      else if (next >= 0) buttons.push({ label: 'Chặng mới ▶', primary: true, action: () => openLesson(next) });
+      else if (allDone() && !hasBadge('win1')) buttons.push({ label: '🤖 Đấu với máy', primary: true, action: () => show('play-setup') });
+      modal({
+        badge: { emoji: '🏆', name: ch.cup }, title: `Đúng ${s.correct}/10!`,
+        text: (was ? 'Em lại vượt thử thách!' : `Em nhận ${ch.cup}!`) + (next >= 0 ? ' Chặng mới đã mở!' : allDone() && !hasBadge('win1') ? ' Thắng máy 1 ván nữa là tốt nghiệp!' : ''),
+        buttons
+      });
+    } else {
+      Sfx.lose();
+      modal({
+        emoji: '💪', title: `Đúng ${s.correct}/10`, mood: 'think',
+        text: `Cần đúng ${CH_PASS} câu. Ôn lại các bài trong chặng rồi thử lại nhé!`,
+        buttons: [{ label: '🗺️ Bản đồ', action: openMap }, { label: '🔄 Thử lại', primary: true, action: () => startChallenge(c) }]
+      });
+    }
+  }
+
+  function leavePuzzle() {
+    clearTimeout(pz.timer);
+    if (sess && sess.lesson >= 0) openHub(sess.lesson); else if (sess && sess.kind === 'review') show('home'); else openMap();
+  }
+
+  /* ================= MINI-GAME ================= */
+  const mini = { lesson: 0, g: null, selected: null, last: null, thinking: false };
+
+  function openMini(i) {
+    const l = LESSONS[i];
+    mini.lesson = i;
+    mini.g = new MiniGame(l.game);
+    mini.selected = null;
+    mini.last = null;
+    mini.thinking = false;
+    $('mini-title').textContent = `Bài ${i + 1} · 🎮 ${l.game.title}`;
+    $('mini-rules').textContent = l.game.rules;
+    $('btn-mini-skip').hidden = !(ls(i).gl >= 2) || gameDone(i);
+    show('mini');
+    say('mini-status', l.game.rules, 'mini-owl');
+    renderMini();
+    Sfx.start();
+  }
+
+  function miniInfo() {
+    const g = mini.g, d = g.def, left = g.movesLeft();
+    const cnt = (c, t) => g.game.board.filter(p => p && p.color === c && t.includes(p.type)).length;
+    const leftTxt = left !== null ? ` · 👣 còn ${left} nước` : '';
+    switch (d.type) {
+      case 'hunt': return `🎯 Còn ${cnt('b', 'pnbrq')} quân Đen${leftTxt}`;
+      case 'race': return `♟ Em ${cnt('w', 'p')} Tốt · Máy ${cnt('b', 'p')} Tốt`;
+      case 'score': { const s = g.scoreGain(); return `⚖️ Em ${s > 0 ? '+' : ''}${s} điểm (cần +${d.need})${leftTxt}`; }
+      default: return leftTxt ? leftTxt.slice(3) : '';
+    }
+  }
+
+  function renderMini() {
+    const g = mini.g.game;
+    const moves = mini.selected !== null ? mini.g.legalMoves(mini.selected) : [];
+    renderBoard($('mini-board'), g, { moves, selected: mini.selected, last: mini.last, checkSq: g.kingSquare(g.turn) >= 0 && g.inCheck() ? g.kingSquare(g.turn) : -1 });
+    $('mini-info').innerHTML = miniInfo();
+    const checks = $('mini-checks');
+    if (mini.g.def.type === 'opening') {
+      checks.hidden = false;
+      checks.innerHTML = mini.g.openingChecks().map(c => `<li class="${c.ok ? 'ok' : ''}">${c.ok ? '✅' : '⬜'} ${c.label}</li>`).join('');
+    } else checks.hidden = true;
+  }
+
+  function onMiniClick(sq) {
+    const mg = mini.g, g = mg.game;
+    if (mg.over || mini.thinking || g.turn !== 'w') return;
+    const piece = g.get(sq);
+    if (mini.selected !== null) {
+      if (mg.legalMoves(mini.selected).some(m => m.to === sq)) {
+        const m = mg.play(mini.selected, sq);
+        mini.selected = null;
+        mini.last = m;
+        if (m.captured) Sfx.capture(); else Sfx.move();
+        if (g.kingSquare('b') >= 0 && g.inCheck('b') && !mg.over) setTimeout(Sfx.check, 120);
+        renderMini();
+        if (mg.over) return setTimeout(miniEnd, 400);
+        mini.thinking = true;
+        say('mini-status', 'Máy đang nghĩ... 🤔', 'mini-owl', 'think');
+        setTimeout(() => {
+          const r = mg.aiMove();
+          mini.thinking = false;
+          if (r) { mini.last = r; if (r.captured) Sfx.capture(); else Sfx.move(); }
+          renderMini();
+          if (mg.over) return setTimeout(miniEnd, 400);
+          say('mini-status', g.kingSquare('w') >= 0 && g.inCheck('w') ? '⚠️ Chiếu! Cứu Vua mau!' : 'Đến lượt em! 👆', 'mini-owl');
+        }, 450);
+        return;
+      }
+      if (piece && piece.color === 'w' && sq !== mini.selected) { mini.selected = sq; Sfx.select(); renderMini(); return; }
+      mini.selected = null;
+      renderMini();
+      return;
+    }
+    if (piece && piece.color === 'w') { mini.selected = sq; Sfx.select(); renderMini(); }
+  }
+
+  function miniEnd() {
+    const i = mini.lesson, st = ls(i), mg = mini.g;
+    if (mg.status === 'won') {
+      const was = lessonDone(i);
+      st.g = 1;
+      save();
+      updateStarCount(true);
+      if (!was && lessonDone(i)) return lessonDoneModal(i, mg.reason);
+      Sfx.win(); confetti();
+      const buttons = [{ label: '🔄 Chơi lại', action: () => openMini(i) }];
+      buttons.push(quizPassed(i) ? { label: '📋 Bài học', primary: true, action: () => openHub(i) } : { label: '✅ Kiểm tra', primary: true, action: () => startQuiz(i) });
+      modal({ emoji: '🏆', title: 'Em thắng rồi!', text: mg.reason + (quizPassed(i) ? '' : ' Giờ làm bài kiểm tra nhé!'), buttons });
+      speak('Em thắng rồi!');
+    } else {
+      st.gl = (st.gl || 0) + 1;
+      save();
+      Sfx.lose();
+      const buttons = [{ label: '📋 Bài học', action: () => openHub(i) }];
+      if (st.gl >= 2 && !gameDone(i)) buttons.push({ label: '⏭ Bỏ qua', action: () => { st.g = 2; save(); openHub(i); } });
+      buttons.push({ label: '🔄 Chơi lại', primary: true, action: () => openMini(i) });
+      modal({ emoji: '🤖', title: 'Chưa thắng rồi!', mood: 'sad', text: mg.reason + ' Thua cũng là học, mình chơi lại nhé!' + (st.gl >= 2 && !gameDone(i) ? ' (Khó quá thì em có thể bỏ qua.)' : ''), buttons });
+    }
   }
 
   /* ================= CHƠI CỜ ================= */
@@ -537,7 +1047,10 @@
       const badge = b2 ? EXTRA_BADGES.find(b => b.id === 'winHard') : b1 ? EXTRA_BADGES.find(b => b.id === 'win1') : null;
       Sfx.win(); confetti(badge ? 110 : 70);
       if (badge) setTimeout(Sfx.badge, 700);
-      modal({ emoji: badge ? '' : '🏆', title: 'Em thắng rồi!', badge, text: 'Chiếu hết! Em được thưởng 5 sao ⭐', buttons: endButtons() });
+      const graduated = checkGraduate();
+      const btns = endButtons();
+      if (graduated) btns.push({ label: '📜 Giấy khen', primary: true, action: openCertificate });
+      modal({ emoji: badge ? '' : '🏆', title: 'Em thắng rồi!', badge, text: 'Chiếu hết! Em được thưởng 5 sao ⭐' + (graduated ? ' Em đã tốt nghiệp khoá học!' : ''), buttons: btns });
       speak('Em thắng rồi! Giỏi quá!');
     } else if (mate && play.mode === 'ai') {
       Sfx.lose();
@@ -666,7 +1179,8 @@
   function renderRewards() {
     const grid = $('badge-grid');
     grid.innerHTML = '';
-    const items = LESSONS.map((l, i) => ({ emoji: l.badge.emoji, name: l.badge.name, from: `Học xong bài ${i + 1}`, got: lessonDone(i) }))
+    const items = LESSONS.map((l, i) => ({ emoji: l.badge.emoji, name: l.badge.name, from: `Qua bài ${i + 1}`, got: lessonDone(i) }))
+      .concat(LESSONS.chapters.map((ch, c) => ({ emoji: '🏆', name: ch.cup, from: `Thử thách chặng ${c + 1}`, got: chapterPassed(c) })))
       .concat(EXTRA_BADGES.map(b => ({ emoji: b.emoji, name: b.name, from: b.from, got: hasBadge(b.id) })));
     let got = 0;
     items.forEach(b => {
@@ -675,18 +1189,25 @@
         <div class="bname" style="margin-top:26px">${b.name}</div><div class="bfrom">${b.from}</div></div>`);
     });
     say('rewards-bubble', got ? `Em có ${got}/${items.length} huy hiệu và ⭐ ${totalStars()} sao. Giỏi quá!` : 'Học bài và thắng ván cờ để nhận huy hiệu nhé!', document.querySelector('#screen-rewards .owl'));
-    const n = lessonsDoneCount();
+    const n = lessonsDoneCount(), c = chaptersPassedCount();
     const t = $('cert-teaser');
-    if (allDone()) {
+    checkGraduate();
+    if (hasBadge('graduate')) {
       t.innerHTML = '📜 Em đã có <b>Giấy khen</b> của Giáo sư Cú!<button class="big-btn orange" id="btn-open-cert"><span class="emoji">📜</span>Xem Giấy khen</button>';
       $('btn-open-cert').onclick = openCertificate;
     } else {
-      t.innerHTML = `📜 Học xong <b>${LESSONS.length} bài</b> để nhận <b>Giấy khen</b>!<div class="meter"><div style="width:${n / LESSONS.length * 100}%"></div></div>Em đã xong ${n}/${LESSONS.length} bài.`;
+      const total = LESSONS.length + LESSONS.chapters.length + 1;
+      const done = n + c + (hasBadge('win1') ? 1 : 0);
+      t.innerHTML = `📜 Để nhận <b>Giấy khen</b>, em cần:<ul class="req">
+        <li class="${n === LESSONS.length ? 'ok' : ''}">${n === LESSONS.length ? '✅' : '⬜'} Qua ${LESSONS.length} bài học (${n}/${LESSONS.length})</li>
+        <li class="${c === LESSONS.chapters.length ? 'ok' : ''}">${c === LESSONS.chapters.length ? '✅' : '⬜'} Vượt ${LESSONS.chapters.length} thử thách chặng (${c}/${LESSONS.chapters.length})</li>
+        <li class="${hasBadge('win1') ? 'ok' : ''}">${hasBadge('win1') ? '✅' : '⬜'} Thắng máy 1 ván cờ thật</li></ul>
+        <div class="meter"><div style="width:${done / total * 100}%"></div></div>`;
     }
   }
 
   function openCertificate() {
-    if (!allDone()) { renderRewards(); show('rewards'); return; }
+    if (!hasBadge('graduate') && !checkGraduate()) { renderRewards(); show('rewards'); return; }
     $('cert-name').value = progress.name || '';
     const d = progress.gradDate ? new Date(progress.gradDate + 'T12:00:00') : new Date();
     $('cert-date').textContent = `Ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`;
@@ -695,6 +1216,12 @@
     show('certificate');
     Sfx.badge();
     confetti(90);
+  }
+
+  function refreshHome() {
+    const due = reviewDue(), btn = $('btn-review');
+    btn.querySelector('.count').textContent = reviewDoneToday() ? '✔' : due ? String(due) : '';
+    btn.querySelector('.count').hidden = !reviewDoneToday() && !due;
   }
 
   /* ================= GẮN SỰ KIỆN ================= */
@@ -708,6 +1235,7 @@
   function init() {
     Owl.mountAll();
     bindBoard($('puzzle-board'), onPuzzleClick);
+    bindBoard($('mini-board'), onMiniClick);
     bindBoard($('play-board'), onPlayClick);
     bindBoard($('duo-board'), onPlayClick);
 
@@ -724,7 +1252,7 @@
       if (owl.id === 'home-owl') say('home-bubble', pick(TIPS));
     });
 
-    $('btn-home').onclick = () => show('home');
+    $('btn-home').onclick = () => { refreshHome(); show('home'); };
     $('total-stars').onclick = () => { renderRewards(); show('rewards'); };
     $('btn-sound').onclick = () => {
       progress.sound = !progress.sound; Sfx.enabled = progress.sound; save(); refreshSoundBtn();
@@ -733,6 +1261,7 @@
     document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const go = b.dataset.go;
       if (go === 'lessons') openMap();
+      else if (go === 'review') startReview();
       else if (go === 'rewards') { renderRewards(); show('rewards'); }
       else show(go);
     });
@@ -743,10 +1272,17 @@
       if (cur.slide < LESSONS[cur.lesson].intro.length - 1) { cur.slide++; Sfx.whoosh(); renderSlide(); }
       else startLessonFromIntro();
     };
-    $('btn-intro-speak').onclick = () => { cur.autoRead = true; speak(LESSONS[cur.lesson].intro[cur.slide]); Owl.mood($('intro-owl'), 'talk', 1800); };
-    $('btn-puzzle-speak').onclick = () => speak($('puzzle-text').textContent + '. ' + $('puzzle-progress').textContent);
-    $('btn-puzzle-reset').onclick = () => startLevel(cur.level);
-    $('btn-puzzle-back').onclick = openMap;
+    $('btn-intro-speak').onclick = () => { cur.autoRead = true; speak(slideOf(LESSONS[cur.lesson], cur.slide).t); Owl.mood($('intro-owl'), 'talk', 1800); };
+    $('btn-puzzle-speak').onclick = () => { cur.autoRead = true; speak($('puzzle-text').textContent + '. ' + $('puzzle-progress').textContent); };
+    $('btn-puzzle-reset').onclick = () => loadItem();
+    $('btn-puzzle-back').onclick = leavePuzzle;
+    $('btn-puzzle-next').onclick = nextItem;
+    $('btn-hub-intro').onclick = () => openIntro(cur.lesson);
+    $('btn-hub-map').onclick = openMap;
+    $('btn-mini-again').onclick = () => openMini(mini.lesson);
+    $('btn-mini-skip').onclick = () => { ls(mini.lesson).g = 2; save(); openHub(mini.lesson); };
+    $('btn-mini-back').onclick = () => openHub(mini.lesson);
+    $('btn-mini-speak').onclick = () => speak($('mini-rules').textContent);
 
     document.querySelectorAll('.choice').forEach(group => {
       group.querySelectorAll('.choice-btn').forEach(btn => btn.onclick = () => {
@@ -778,6 +1314,7 @@
 
     refreshSoundBtn();
     updateStarCount();
+    refreshHome();
     if (progress.name) say('home-bubble', `Chào <b>${progress.name.replace(/[<>&]/g, '')}</b>! Thầy là <b>Giáo sư Cú</b>. Mình học cờ tiếp nhé!`);
     if ('speechSynthesis' in window) speechSynthesis.getVoices();
   }

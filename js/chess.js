@@ -336,7 +336,24 @@
     return best[Math.floor(Math.random() * best.length)];
   }
 
-  const api = { Chess, START_FEN, sqName, sqIndex, bestMove, evaluate };
+  /* Nước tốt nhất, không ngẫu nhiên (dùng cho bài tập có máy đáp trả, để kết quả luôn giống nhau). */
+  function bestMoveFixed(game, depth) {
+    const moves = game.moves();
+    if (!moves.length) return null;
+    let best = null, bestScore = -Infinity;
+    for (const m of orderMoves(moves)) {
+      game._apply(m);
+      const v = -negamax(game, depth - 1, -Infinity, Infinity);
+      game.undo();
+      if (v > bestScore) { bestScore = v; best = m; }
+    }
+    return best;
+  }
+
+  /* Điểm của bên đang đi khi tìm sâu depth nước (lớn hơn 90000 nghĩa là chiếu hết được). */
+  function searchScore(game, depth) { return negamax(game, depth, -Infinity, Infinity); }
+
+  const api = { Chess, START_FEN, sqName, sqIndex, bestMove, bestMoveFixed, searchScore, evaluate, VALUE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.ChessLib = api;
 })(this);
