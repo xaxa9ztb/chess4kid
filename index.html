@@ -29,6 +29,7 @@
       </div>
       <div class="menu">
         <button class="big-btn green" data-go="lessons"><span class="emoji">📚</span>Học cờ</button>
+        <button class="big-btn purple" data-go="review" id="btn-review"><span class="emoji">🔁</span>Ôn tập hôm nay<span class="count" hidden></span></button>
         <button class="big-btn orange" data-go="play-setup"><span class="emoji">🤖</span>Chơi với máy</button>
         <button class="big-btn blue" data-go="friend-setup"><span class="emoji">👫</span>Chơi với bạn</button>
         <button class="big-btn pink" data-go="rewards"><span class="emoji">🎁</span>Tủ quà</button>
@@ -56,11 +57,31 @@
           <div class="owl owl-m" id="intro-owl"></div>
           <div class="bubble big" id="intro-text"></div>
         </div>
+        <div class="board mini-board" id="intro-board" hidden></div>
         <div class="dots" id="intro-dots"></div>
         <div class="row">
           <button class="pill-btn" id="btn-intro-prev" aria-label="Trang trước">◀</button>
           <button class="pill-btn" id="btn-intro-speak">🔊 Nghe</button>
           <button class="pill-btn primary" id="btn-intro-next">Tiếp ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trang bài học: 3 bước luyện tập, mini-game, kiểm tra -->
+    <section class="screen" id="screen-lesson">
+      <div class="intro-card">
+        <div class="intro-top">
+          <div class="intro-icon" id="hub-icon"></div>
+          <h2 id="hub-title"></h2>
+        </div>
+        <div class="owl-row">
+          <div class="owl owl-s" id="hub-owl"></div>
+          <div class="bubble" id="hub-bubble"></div>
+        </div>
+        <div class="steps" id="hub-steps"></div>
+        <div class="row">
+          <button class="pill-btn" id="btn-hub-intro">🦉 Nghe thầy giảng lại</button>
+          <button class="pill-btn" id="btn-hub-map">🗺️ Bản đồ</button>
         </div>
       </div>
     </section>
@@ -78,10 +99,40 @@
         </div>
         <div class="board-wrap"><div class="board" id="puzzle-board"></div></div>
         <div class="ctrl">
+          <div class="answers" id="puzzle-answers" hidden></div>
+          <div class="dots sess-dots" id="puzzle-dots"></div>
+          <button class="big-btn purple" id="btn-puzzle-next" hidden><span class="emoji">▶</span>Câu tiếp</button>
           <div class="row">
             <button class="pill-btn" id="btn-puzzle-speak">🔊 Nghe</button>
             <button class="pill-btn" id="btn-puzzle-reset">🔄 Làm lại</button>
-            <button class="pill-btn" id="btn-puzzle-back">🗺️ Bản đồ</button>
+            <button class="pill-btn" id="btn-puzzle-back">◀ Thoát</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mini-game đấu với máy -->
+    <section class="screen" id="screen-mini">
+      <div class="game-layout">
+        <div class="talk">
+          <div class="level-info" id="mini-title"></div>
+          <div class="owl-row">
+            <div class="owl owl-s" id="mini-owl"></div>
+            <div class="bubble" id="mini-status"></div>
+          </div>
+          <div class="goal-chip" id="mini-info"></div>
+          <ul class="checks" id="mini-checks" hidden></ul>
+        </div>
+        <div class="board-wrap"><div class="board" id="mini-board"></div></div>
+        <div class="ctrl">
+          <div class="rules" id="mini-rules"></div>
+          <div class="row">
+            <button class="pill-btn" id="btn-mini-speak">🔊 Luật chơi</button>
+            <button class="pill-btn primary" id="btn-mini-again">🔄 Chơi lại</button>
+          </div>
+          <div class="row">
+            <button class="pill-btn" id="btn-mini-skip" hidden>⏭ Bỏ qua</button>
+            <button class="pill-btn" id="btn-mini-back">◀ Về bài học</button>
           </div>
         </div>
       </div>
@@ -239,7 +290,11 @@
   <div id="confetti"></div>
 
   <script src="js/chess.js"></script>
+  <script src="js/tactics.js"></script>
   <script src="js/puzzle.js"></script>
+  <script src="js/minigame.js"></script>
+  <script src="js/gen.js"></script>
+  <script src="js/review.js"></script>
   <script src="js/lessons.js"></script>
   <script src="js/owl.js"></script>
   <script src="js/sound.js"></script>

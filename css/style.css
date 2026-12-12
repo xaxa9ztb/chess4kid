@@ -17,7 +17,9 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; }
+body { min-height: 100vh; }
 html { background: #d4f1ff; }
 body {
   font-family: "Baloo 2", "Nunito", "Quicksand", "Comic Sans MS", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -124,6 +126,10 @@ main { padding: 14px; max-width: 1100px; margin: 0 auto; }
 .big-btn.orange { background: var(--orange); }
 .big-btn.blue { background: var(--blue); }
 .big-btn.pink { background: var(--pink); }
+.big-btn.purple { background: var(--purple); }
+.big-btn { position: relative; }
+.big-btn .count { position: absolute; top: -8px; right: -6px; background: #ff3d00; color: #fff; font-size: 1.1rem; min-width: 34px; height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center; padding: 0 8px; box-shadow: 0 3px 0 rgba(0,0,0,.2); }
+.big-btn .count[hidden] { display: none; }
 
 .pill-btn {
   font-size: 1.15rem; font-weight: 800; border: none; border-radius: 999px; padding: 12px 18px;
@@ -398,6 +404,49 @@ body.duo-mode main { padding: 0; max-width: none; }
 .modal-badge .medal { animation: medal-spin 1s ease-out; }
 @keyframes medal-spin { from { transform: scale(0) rotateY(720deg); } }
 .modal-badge .bname { margin-top: 40px; font-size: 1.3rem; font-weight: 800; color: var(--purple); }
+
+/* ===== Bài học mới ===== */
+.sq.mark { box-shadow: inset 0 0 0 4px #ff9a1f, inset 0 0 0 100px rgba(255, 154, 31, .22); }
+.sq.good { box-shadow: inset 0 0 0 100px rgba(76, 175, 80, .6); animation: glow-good 1s ease-in-out infinite; }
+@keyframes glow-good { 50% { box-shadow: inset 0 0 0 100px rgba(76, 175, 80, .3); } }
+.mini-board { --board: min(78vw, 330px); margin: 6px auto 10px; border-width: 6px; }
+.mini-board .sq { cursor: default; }
+.steps { display: grid; gap: 12px; margin: 14px 0; }
+.step-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 4px solid #e6defa; background: #f7f3ff;
+  border-radius: 22px; padding: 12px 16px; box-shadow: 0 5px 0 rgba(0, 0, 0, .08); font-size: 1.2rem;
+}
+.step-card:active { transform: translateY(3px); }
+.step-emoji { font-size: 2.2rem; }
+.step-body { flex: 1; display: flex; flex-direction: column; }
+.step-body small { font-size: 1rem; color: #6a5d7a; font-weight: 600; }
+.step-mark { font-size: 1.5rem; }
+.step-card.done { background: #e9f8e9; border-color: #a5dba7; }
+.step-card.next { border-color: var(--purple); animation: node-pulse 1.4s ease-in-out infinite; }
+.step-card.locked { opacity: .55; filter: grayscale(.7); }
+.answers { display: grid; gap: 10px; margin: 10px 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.answer-btn {
+  font-size: 1.35rem; font-weight: 800; border: 4px solid #e0d6f7; background: #fff; border-radius: 18px; padding: 12px 14px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .1); text-align: center;
+}
+.answer-btn:active { transform: translateY(3px); }
+.answer-btn.right { border-color: #43b047; background: #e3f6e4; }
+.answer-btn.wrong { border-color: #f44336; background: #fde7e5; animation: shake .35s; }
+.sess-dots { flex-wrap: wrap; justify-content: flex-start; }
+.sess-dots span.ok { background: #43b047; }
+.sess-dots span.bad { background: #f44336; }
+.sess-dots span.on { background: var(--purple); }
+.sess-dots span.on.ok { background: #2e8b32; }
+.sess-dots span.on.bad { background: #c62828; }
+.goal-chip .off { filter: grayscale(1); opacity: .3; }
+#btn-puzzle-next { width: 100%; margin: 6px 0; }
+.rules { background: #fff; border-radius: 18px; padding: 12px 16px; font-weight: 600; font-size: 1.1rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .06); }
+.checks { list-style: none; padding: 0; margin: 8px 0; font-weight: 700; font-size: 1.1rem; }
+.checks li { padding: 2px 0; }
+.checks li.ok { color: #2e7d32; }
+.node.challenge .disc { background: #fff3c4; }
+.req { list-style: none; padding: 0; text-align: left; display: inline-block; margin: 8px 0; }
+.req li.ok { color: #2e7d32; }
 
 /* Pháo hoa giấy */
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }

@@ -4,6 +4,6 @@
   "private": true,
   "description": "Game học và chơi cờ vua cho trẻ em",
   "scripts": {
-    "test": "node tests/perft.test.js && node tests/lessons.test.js"
+    "test": "node tests/perft.test.js && node tests/lessons.test.js && node tests/minigame.test.js"
   }
 }
